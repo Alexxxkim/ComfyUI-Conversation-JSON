@@ -119,7 +119,7 @@ def normalize_messages(messages, strict):
     return normalized, warnings
 
 
-def format_conversation(conversation, region="", input_format="auto", case_index=1):
+def format_conversation(conversation, region="", input_format="auto", case_index=1, *, reference_ports=()):
     if not isinstance(conversation, str):
         raise ValueError("conversation 必须是文本。")
     text = conversation.lstrip("\ufeff")
@@ -136,11 +136,13 @@ def format_conversation(conversation, region="", input_format="auto", case_index
     messages, warnings = normalize_messages(cases[case_index - 1], strict=mode == "simple")
     order = []
     seen = set()
-    for message in reversed(messages):
+    for turn_index, message in enumerate(reversed(messages)):
         for number in message["images"]:
             if number not in seen:
                 order.append(number)
                 seen.add(number)
+        if turn_index == 0:
+            order.extend(reference_ports)
     mapping = {number: f"canvas_image_{index}" for index, number in enumerate(order, 1)}
 
     def replace_images(body):
@@ -198,8 +200,9 @@ class ConversationJSON:
             },
         }
 
-    def convert(self, conversation, input_format="auto", case_index=1, region=""):
-        payload, order, warnings, count = format_conversation(conversation, region, input_format, case_index)
+    def convert(self, conversation, input_format="auto", case_index=1, region="", *, reference_ports=()):
+        payload, order, warnings, count = format_conversation(conversation, region, input_format, case_index,
+                                                             reference_ports=reference_ports)
         return (json.dumps(payload, ensure_ascii=False, indent=2),
                 json.dumps(order), "\n".join(warnings), count)
 
@@ -207,8 +210,8 @@ class ConversationJSON:
 class ConversationJSONPrefixV2(ConversationJSON):
     DESCRIPTION = "V2：保留原版转换规则；从当前请求及历史中每条用户消息的开头移除 Create a sticker of / Remix，并在该消息中添加 prefix：R1 / R2。大小写须完全匹配，不要求前缀后有空格。"
 
-    def convert(self, conversation, input_format="auto", case_index=1, region=""):
-        result = super().convert(conversation, input_format, case_index, region)
+    def convert(self, conversation, input_format="auto", case_index=1, region="", *, reference_ports=()):
+        result = super().convert(conversation, input_format, case_index, region, reference_ports=reference_ports)
         payload = json.loads(result[0])
         prefix_changed = False
         for message in [payload["current_request"], *payload["history"]]:
@@ -237,8 +240,9 @@ class ConversationJSONV3(ConversationJSONPrefixV2):
         })
         return inputs
 
-    def convert(self, conversation, input_format="auto", case_index=1, region="", style_name="", style_prompt=""):
-        result = super().convert(conversation, input_format, case_index, region)
+    def convert(self, conversation, input_format="auto", case_index=1, region="", style_name="", style_prompt="",
+                *, reference_ports=()):
+        result = super().convert(conversation, input_format, case_index, region, reference_ports=reference_ports)
         name = (style_name or "").strip()
         if not name:
             return result
@@ -331,7 +335,7 @@ def convert_legacy_headers(messages):
     return "\n".join(result)
 
 
-def convert_inputs(inputs):
+def convert_inputs(inputs, *, reference_ports=()):
     conversation = inputs.get("conversation")
     if conversation is None or (isinstance(conversation, str) and not conversation.strip()):
         return {"json": "", "image_order": "[]", "warnings": "", "case_count": "0"}
@@ -353,7 +357,7 @@ def convert_inputs(inputs):
     payload, order, warnings, count = ConversationJSONV3().convert(
         conversation, input_format=mode, case_index=case_index,
         region=inputs.get("region", ""), style_name=inputs.get("style_name", ""),
-        style_prompt=inputs.get("style_prompt", ""),
+        style_prompt=inputs.get("style_prompt", ""), reference_ports=reference_ports,
     )
     return {"json": payload, "image_order": order, "warnings": warnings, "case_count": str(count)}
 
