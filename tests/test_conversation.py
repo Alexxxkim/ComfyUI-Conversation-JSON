@@ -242,6 +242,7 @@ class NodeTests(unittest.TestCase):
         self.assertEqual(set(PACKAGE.NODE_CLASS_MAPPINGS), {
             "DMCanvasConversationJSONV2", "DMCanvasConversationJSONPrefixV2", "DMCanvasConversationImageOrder",
             "DMCanvasConversationJSONV3", "DMCanvasConversationJSONV4", "DMCanvasMemeHit", "DMCanvasMemeHitBA",
+            "DMCanvasConversationJSONV5", "DMCanvasMemeHitV5",
         })
         self.assertEqual(CONVERTER.__name__, "ConversationJSON")
         self.assertEqual(PACKAGE.NODE_DISPLAY_NAME_MAPPINGS["DMCanvasConversationJSONV2"],
