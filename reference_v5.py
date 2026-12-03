@@ -20,15 +20,13 @@ def read_hit(value, label):
         raise ValueError(f"{label} 的 V5 模式只支持 off 或 append。")
     if value.keys() - {"mode", "visual_core", "matched_text"}:
         raise ValueError(f"{label} 的 V5 append 只接受 mode、visual_core 和 matched_text。")
-    core = value.get("visual_core", "")
-    if not isinstance(core, str) or not core.strip():
-        raise ValueError(f"{label} 的 append 模式需要填写 visual_core。")
-    matched = value.get("matched_text", "")
-    if not isinstance(matched, str):
-        raise ValueError(f"{label} 的 matched_text 必须是文本。")
-    hit = {"visual_core": core.strip()}
-    if matched.strip():
-        hit["matched_text"] = matched.strip()
+    hit = {}
+    for field in ("visual_core", "matched_text"):
+        text = value.get(field, "")
+        if not isinstance(text, str):
+            raise ValueError(f"{label} 的 {field} 必须是文本。")
+        if text.strip():
+            hit[field] = text.strip()
     return hit
 
 
@@ -37,7 +35,7 @@ class MemeHitV5:
     FUNCTION = "build"
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("Meme Hit",)
-    DESCRIPTION = "接 Conversation JSON V5 的 Meme 01 或 Meme 02。off 不占图号；append 填库图视觉描述。只传参考信息，不传图片。"
+    DESCRIPTION = "接 Conversation JSON V5 的 Meme 01 或 Meme 02。off 不占图号；append 为库图分配图号，视觉描述和命中原话均选填。只传参考信息，不传图片。"
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -45,7 +43,7 @@ class MemeHitV5:
             "required": {"mode": (["off", "append"], {"default": "off"})},
             "optional": {
                 "visual_core": ("STRING", {"default": "", "multiline": True, "dynamicPrompts": False,
-                                           "tooltip": "append 时必填：梗图的关键画面。"}),
+                                           "tooltip": "选填梗图的关键画面。留空仍引用库图，不输出 visual_core。"}),
                 "matched_text": ("STRING", {"default": "", "dynamicPrompts": False,
                                             "tooltip": "选填命中的用户原话。不会自动识别；留空不输出。"}),
             },
@@ -53,7 +51,7 @@ class MemeHitV5:
 
     def build(self, mode, visual_core="", matched_text=""):
         hit = read_hit({"mode": mode, "visual_core": visual_core, "matched_text": matched_text}, "Meme Hit V5")
-        return (json.dumps({"mode": mode, **hit}, ensure_ascii=False, indent=2) if hit else "",)
+        return (json.dumps({"mode": mode, **hit}, ensure_ascii=False, indent=2) if hit is not None else "",)
 
 
 class ConversationJSONV5(ConversationJSONV4):
