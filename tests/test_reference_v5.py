@@ -42,6 +42,24 @@ class ReferenceV5Tests(unittest.TestCase):
         self.assertEqual([ref["image_ref"] for ref in payload["meme_refs"]], ["canvas_image_1", "canvas_image_2"])
         self.assertEqual(payload["history"][0]["text"], "[canvas_image_3] before")
 
+    def test_append_image_without_description(self):
+        source = "user: [4] before\nuser: [1] do it"
+        for fields in ({}, {"visual_core": ""}, {"visual_core": " \n "}):
+            with self.subTest(fields=fields):
+                packed, = self.hit.build("append", **fields)
+                self.assertEqual(json.loads(packed), {"mode": "append"})
+                text, _, _, _, plan = self.converter.convert(source, meme_01=packed)
+                payload = json.loads(text)
+                self.assertEqual(payload["meme_refs"], [{"image_ref": "canvas_image_2"}])
+                self.assertEqual(payload["current_request"]["text"], "[canvas_image_1] do it")
+                self.assertEqual(payload["history"][0]["text"], "[canvas_image_3] before")
+                self.assertEqual(json.loads(plan)[1], {"image_ref": "canvas_image_2", "reference_from": "meme_01"})
+
+    def test_append_matched_text_without_description(self):
+        packed, = self.hit.build("append", matched_text="  tung tung tung sahur  ")
+        text = self.converter.convert("user: make him tung tung tung sahur", meme_02=packed)[0]
+        self.assertEqual(json.loads(text)["meme_refs"], [{"image_ref": "canvas_image_1", "matched_text": "tung tung tung sahur"}])
+
     def test_duplicate_image_and_literal_tags_are_not_rewritten(self):
         packed, = self.hit.build("append", "Pose.")
         source = "user: [3] [1] [canvas_image_2] \\[6]\nuser: [1][1]"
@@ -64,7 +82,7 @@ class ReferenceV5Tests(unittest.TestCase):
         schema = self.hit.INPUT_TYPES()
         self.assertEqual(schema["required"]["mode"][0], ["off", "append"])
         self.assertEqual(set(schema["optional"]), {"visual_core", "matched_text"})
-        for invalid in ["not JSON", {"mode": "reuse", "source_image": 1}, {"mode": "append", "visual_core": " "},
+        for invalid in ["not JSON", {"mode": "reuse", "source_image": 1}, {"mode": "append", "visual_core": 12},
                         {"mode": "append", "visual_core": "test", "source_image": 2}]:
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "meme_01"):
                 self.converter.convert("user: do it", meme_01=invalid)
